@@ -8,9 +8,9 @@ import os
 
 ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 ALGORITHM = settings.ALGORITHM
-SECRET_KEY = os.getenv("ENCRYPTION_KEY", Fernet.generate_key())
+SECRET_KEY = settings.SECRET_KEY
 password_hasher = PasswordHasher()
-cipher_suite = Fernet(SECRET_KEY)
+cipher_suite = Fernet(settings.ENCRYPTION_KEY.encode("utf-8")) if settings.ENCRYPTION_KEY else None
 
 def encrypt_password(plain_password: str) -> str:
     return password_hasher.hash(plain_password)
