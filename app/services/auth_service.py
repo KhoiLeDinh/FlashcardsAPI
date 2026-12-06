@@ -17,8 +17,7 @@ def register_user(payload: UserCreate, db: Session):
     )
     db.add(new_user)
     db.commit()
-    db.refresh()
-    db.close()
+    db.refresh(new_user)
     return new_user
 
 def login_user(payload: UserCreate, db: Session):
