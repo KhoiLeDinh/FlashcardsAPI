@@ -15,6 +15,7 @@ A Flashcards backend API built with **FastAPI**, **SQLAlchemy**, **PostgreSQL**,
 
 ---
 
+```mermaid
 flowchart TB
     subgraph ClientSide["Client / Browser"]
         UI["Static Frontend (/ui)<br/>index.html, app.html, api.js, style.css"]
@@ -36,7 +37,7 @@ flowchart TB
         end
 
         subgraph DataStores["Persistence & Cache"]
-            Redis[("Redis 7<br/>• Read Cache (Flashcards list)<br/>• Idempotency Keys<br/>• Rate Limiting")]
+            Redis[("Redis 7<br/>• Read Cache (Flashcards list)<br/>• Idempotency Keys<br/>• Rate Limit")]
             Postgres[("PostgreSQL 16<br/>• users table<br/>• flashcards table")]
         end
     end
