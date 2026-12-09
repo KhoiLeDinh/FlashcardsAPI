@@ -33,7 +33,11 @@ def get_current_user(
     except jwt.PyJWTError:
         raise credentials_exception
 
-    return User
+    user = db.query(User).filter(User.username == username).first()
+    if user is None:
+        raise credentials_exception
+
+    return user
 
 def get_redis() -> Generator[redis.Redis, None, None]:
     yield redis_client
