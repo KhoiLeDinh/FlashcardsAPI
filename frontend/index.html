@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flashcards API - Login</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="container narrow">
+    <h1>Flashcards API</h1>
+    <p class="muted">Login or create new flashcard account.</p>
+
+    <div class="card">
+      <div class="tabs">
+        <button type="button" id="tab-login" class="active">Login</button>
+        <button type="button" id="tab-register" class="secondary">Register</button>
+      </div>
+
+      <form id="auth-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required autocomplete="username" />
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" />
+
+        <button type="submit" id="submit-btn">Login</button>
+      </form>
+      <p id="status-msg" class="muted"></p>
+    </div>
+
+    <div class="card">
+      <h3>API Debug Output</h3>
+      <pre id="debug-output" class="debug-box">No request.</pre>
+    </div>
+  </div>
+
+  <script type="module">
+    import { apiRequest, getToken, setAuth } from "./api.js";
+
+    if (getToken()) {
+      window.location.href = "./app.html";
+    }
+
+    let mode = "login";
+    const tabLogin = document.getElementById("tab-login");
+    const tabRegister = document.getElementById("tab-register");
+    const submitBtn = document.getElementById("submit-btn");
+    const statusMsg = document.getElementById("status-msg");
+    const form = document.getElementById("auth-form");
+
+    function switchMode(nextMode) {
+      mode = nextMode;
+      tabLogin.className = mode === "login" ? "active" : "secondary";
+      tabRegister.className = mode === "register" ? "active" : "secondary";
+      submitBtn.textContent = mode === "login" ? "Đăng nhập" : "Register";
+      statusMsg.textContent = "";
+    }
+
+    tabLogin.addEventListener("click", () => switchMode("login"));
+    tabRegister.addEventListener("click", () => switchMode("register"));
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      statusMsg.textContent = "Processing...";
+
+      try {
+        if (mode === "register") {
+          await apiRequest("/register", {
+            method: "POST",
+            body: { username, password },
+            auth: false,
+          });
+          statusMsg.textContent = "Registered successfully...";
+        }
+
+        const loginData = await apiRequest("/login", {
+          method: "POST",
+          body: { username, password },
+          auth: false,
+        });
+
+        setAuth(loginData.access_token, username);
+        window.location.href = "./app.html";
+      } catch (err) {
+        statusMsg.textContent = `Error (${err.status || "network"}): ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>

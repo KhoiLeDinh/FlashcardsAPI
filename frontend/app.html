@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flashcards Workspace</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <h1 style="margin-bottom: 2px;">Flashcards</h1>
+        <span class="muted">User: <strong id="current-user"></strong></span>
+      </div>
+      <button type="button" id="logout-btn" class="secondary">Đăng xuất</button>
+    </div>
+
+    <div class="grid-2">
+      <!-- Cột trái: Thêm / Sửa flashcard -->
+      <div class="card">
+        <h2 id="form-title">Thêm Flashcard</h2>
+        <form id="card-form">
+          <label for="subject">Subject</label>
+          <input id="subject" placeholder="vd: backend, sql, python" required />
+
+          <label for="title">Title (Mặt trước)</label>
+          <input id="title" placeholder="vd: Idempotency Key" required />
+
+          <label for="content">Content (Mặt sau)</label>
+          <textarea id="content" rows="4" placeholder="Nội dung giải thích..." required></textarea>
+
+          <div id="idem-group">
+            <label for="idem-key">Idempotency-Key (tự sinh mỗi lần tạo)</label>
+            <input id="idem-key" />
+          </div>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="submit" id="submit-card-btn">Thêm thẻ</button>
+            <button type="button" id="regen-key-btn" class="secondary">Đổi Key mới</button>
+            <button type="button" id="cancel-edit-btn" class="secondary" style="display: none;">Hủy sửa</button>
+          </div>
+        </form>
+        <p id="form-status" class="muted"></p>
+      </div>
+
+      <!-- Cột phải: Lọc & Danh sách -->
+      <div class="card">
+        <h2>Danh sách & Lọc</h2>
+        <form id="filter-form" style="display: flex; gap: 8px; margin-bottom: 12px;">
+          <input id="filter-subject" placeholder="Subject..." style="margin-bottom: 0;" />
+          <input id="filter-keyword" placeholder="Keyword..." style="margin-bottom: 0;" />
+          <button type="submit">Lọc</button>
+        </form>
+
+        <div id="cards-list"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>API Debug Output (Request / Status / Response)</h3>
+      <pre id="debug-output" class="debug-box">Sẵn sàng...</pre>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      apiRequest,
+      clearAuth,
+      generateIdempotencyKey,
+      getCurrentUsername,
+      getToken,
+    } from "./api.js";
+
+    if (!getToken()) {
+      window.location.href = "./index.html";
+    }
+
+    document.getElementById("current-user").textContent = getCurrentUsername();
+
+    let editingId = null;
+    let cachedCards = [];
+
+    const formTitle = document.getElementById("form-title");
+    const cardForm = document.getElementById("card-form");
+    const subjectInput = document.getElementById("subject");
+    const titleInput = document.getElementById("title");
+    const contentInput = document.getElementById("content");
+    const idemGroup = document.getElementById("idem-group");
+    const idemInput = document.getElementById("idem-key");
+    const submitBtn = document.getElementById("submit-card-btn");
+    const regenKeyBtn = document.getElementById("regen-key-btn");
+    const cancelEditBtn = document.getElementById("cancel-edit-btn");
+    const formStatus = document.getElementById("form-status");
+    const cardsList = document.getElementById("cards-list");
+
+    function refreshIdemKey() {
+      idemInput.value = generateIdempotencyKey();
+    }
+
+    function setCreateMode() {
+      editingId = null;
+      formTitle.textContent = "Thêm Flashcard";
+      submitBtn.textContent = "Thêm thẻ";
+      idemGroup.style.display = "block";
+      regenKeyBtn.style.display = "inline-block";
+      cancelEditBtn.style.display = "none";
+      subjectInput.value = "";
+      titleInput.value = "";
+      contentInput.value = "";
+      refreshIdemKey();
+    }
+
+    function setEditMode(card) {
+      editingId = card.id;
+      formTitle.textContent = `Sửa Flashcard #${card.id}`;
+      submitBtn.textContent = "Lưu thay đổi";
+      idemGroup.style.display = "none";
+      regenKeyBtn.style.display = "none";
+      cancelEditBtn.style.display = "inline-block";
+      subjectInput.value = card.subject ?? "";
+      titleInput.value = card.title ?? "";
+      contentInput.value = card.content ?? "";
+      formStatus.textContent = `Đang chỉnh sửa thẻ #${card.id}.`;
+      subjectInput.focus();
+    }
+
+    setCreateMode();
+
+    regenKeyBtn.addEventListener("click", refreshIdemKey);
+    cancelEditBtn.addEventListener("click", () => {
+      formStatus.textContent = "Đã hủy chỉnh sửa.";
+      setCreateMode();
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      clearAuth();
+      window.location.href = "./index.html";
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    async function loadFlashcards() {
+      const subject = document.getElementById("filter-subject").value.trim();
+      const keyword = document.getElementById("filter-keyword").value.trim();
+
+      const params = new URLSearchParams();
+      if (subject) params.set("subject", subject);
+      if (keyword) params.set("keyword", keyword);
+
+      const query = params.toString() ? `?${params.toString()}` : "";
+
+      try {
+        const cards = await apiRequest(`/flashcards${query}`);
+        cachedCards = Array.isArray(cards) ? cards : [];
+
+        if (cachedCards.length === 0) {
+          cardsList.innerHTML = `<p class="muted">Chưa có flashcard nào khớp bộ lọc.</p>`;
+          return;
+        }
+
+        cardsList.innerHTML = cachedCards
+          .map(
+            (c) => `
+            <div class="flashcard-item">
+              <div class="flashcard-header">
+                <div>
+                  <span class="badge">${escapeHtml(c.subject)}</span>
+                  <strong style="margin-left: 6px;">${escapeHtml(c.title)}</strong>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                  <button type="button" class="secondary" style="padding: 5px 10px; font-size: 0.85rem;" data-edit-id="${c.id}">Sửa</button>
+                  <button type="button" class="danger" data-delete-id="${c.id}">Xóa</button>
+                </div>
+              </div>
+              <p style="margin: 8px 0 0;">${escapeHtml(c.content)}</p>
+            </div>
+          `
+          )
+          .join("");
+      } catch (err) {
+        if (err.status === 401) {
+          clearAuth();
+          window.location.href = "./index.html";
+          return;
+        }
+        cardsList.innerHTML = `<p class="muted">Lỗi tải danh sách: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    cardForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        subject: subjectInput.value.trim(),
+        title: titleInput.value.trim(),
+        content: contentInput.value.trim(),
+      };
+
+      formStatus.textContent = editingId !== null ? "Đang cập nhật..." : "Đang lưu...";
+
+      try {
+        if (editingId !== null) {
+          await apiRequest(`/flashcards/${editingId}`, {
+            method: "PUT",
+            body: payload,
+          });
+          formStatus.textContent = `Đã cập nhật flashcard #${editingId}!`;
+          setCreateMode();
+        } else {
+          const idemKey = idemInput.value.trim() || generateIdempotencyKey();
+          await apiRequest("/flashcards", {
+            method: "POST",
+            headers: { "Idempotency-Key": idemKey },
+            body: payload,
+          });
+          formStatus.textContent = "Đã lưu flashcard!";
+          setCreateMode();
+        }
+
+        await loadFlashcards();
+      } catch (err) {
+        formStatus.textContent = `Lỗi (${err.status || "network"}): ${err.message}`;
+      }
+    });
+
+    document.getElementById("filter-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await loadFlashcards();
+    });
+
+    cardsList.addEventListener("click", async (e) => {
+      const editBtn = e.target.closest("[data-edit-id]");
+      if (editBtn) {
+        const id = Number(editBtn.getAttribute("data-edit-id"));
+        const targetCard = cachedCards.find((item) => Number(item.id) === id);
+        if (targetCard) {
+          setEditMode(targetCard);
+        }
+        return;
+      }
+
+      const deleteBtn = e.target.closest("[data-delete-id]");
+      if (deleteBtn) {
+        const id = deleteBtn.getAttribute("data-delete-id");
+        try {
+          await apiRequest(`/flashcards/${id}`, { method: "DELETE" });
+          if (editingId !== null && String(editingId) === String(id)) {
+            setCreateMode();
+          }
+          await loadFlashcards();
+        } catch (err) {
+          alert(`Xóa thất bại: ${err.message}`);
+        }
+      }
+    });
+
+    loadFlashcards();
+  </script>
+</body>
+</html>
