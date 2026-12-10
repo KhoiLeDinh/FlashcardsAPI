@@ -33,3 +33,4 @@ Thumbs.db
 logs/
 *.sqlite3
 *.db
+test_flashcards.db
